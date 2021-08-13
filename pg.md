@@ -15,10 +15,10 @@ yarn add -D @types/pg
 <details>
 
 ```patch
-From d85dbc346b83f3a12a9d5830a4a132d63e899fb4 Mon Sep 17 00:00:00 2001
+From e188e9b4faeb824521556f88ba072ab8cbc78d29 Mon Sep 17 00:00:00 2001
 From: KillWolfVlad <KillWolfVlad@users.noreply.github.com>
 Date: Fri, 13 Aug 2021 11:45:09 +0500
-Subject: [PATCH] feat(pg): add pg
+Subject: [PATCH] feat: add pg
 
 ---
  .casc/config.yaml                             | 14 +++++
