@@ -289,3 +289,237 @@ index 0000000..065b870
 ```
 
 </details>
+
+3. Optional apply this patch to add PostgreSQL support to example commands and queries:
+
+<details>
+
+```patch
+From b78db2cc591bfd43e132eb80f479c60f2d17e533 Mon Sep 17 00:00:00 2001
+From: KillWolfVlad <KillWolfVlad@users.noreply.github.com>
+Date: Mon, 16 Aug 2021 12:40:43 +0500
+Subject: [PATCH] feat: add pg support to commands and queries
+
+---
+ src/data-access/users/create-user.command.ts  | 28 +++++++----
+ src/data-access/users/get-user-by-id.query.ts | 26 +++++++----
+ src/data-access/users/list-users.query.ts     | 46 +++++++++++++------
+ src/data-access/users/update-user.command.ts  | 28 +++++++----
+ 4 files changed, 91 insertions(+), 37 deletions(-)
+
+diff --git a/src/data-access/users/create-user.command.ts b/src/data-access/users/create-user.command.ts
+index d9958a1..c1a3d2d 100644
+--- a/src/data-access/users/create-user.command.ts
++++ b/src/data-access/users/create-user.command.ts
+@@ -15,23 +15,35 @@
+  */
+ 
+ import { TracingService } from "@byndyusoft/nest-opentracing";
+-import { Injectable } from "@nestjs/common";
++import { Inject, Injectable } from "@nestjs/common";
++import { Pool } from "pg";
+ 
+ import { CreateUserDto, UserDto } from "~/src/dtos";
++import { PgWriteToken } from "~/src/infrastructure";
+ 
+ @Injectable()
+ export class CreateUserCommand {
+-  public constructor(private readonly __tracingService: TracingService) {}
++  public constructor(
++    @Inject(PgWriteToken)
++    private readonly __pool: Pool,
++    private readonly __tracingService: TracingService,
++  ) {}
+ 
+   public execute(options: CreateUserDto): Promise<UserDto> {
+     return this.__tracingService.traceAsyncFunction(
+       nameof(CreateUserCommand),
+-      () => {
+-        return Promise.resolve({
+-          id: "1",
+-          name: options.name,
+-          email: options.email,
+-        });
++      async () => {
++        const {
++          rows: [row],
++        } = await this.__pool.query<UserDto>(
++          `
++            INSERT INTO users(name, email)
++            VALUES ($1, $2)
++            RETURNING id, name, email;`,
++          [options.name, options.email],
++        );
++
++        return row;
+       },
+     );
+   }
+diff --git a/src/data-access/users/get-user-by-id.query.ts b/src/data-access/users/get-user-by-id.query.ts
+index 805c6c6..0417856 100644
+--- a/src/data-access/users/get-user-by-id.query.ts
++++ b/src/data-access/users/get-user-by-id.query.ts
+@@ -15,23 +15,33 @@
+  */
+ 
+ import { TracingService } from "@byndyusoft/nest-opentracing";
+-import { Injectable } from "@nestjs/common";
++import { Inject, Injectable } from "@nestjs/common";
++import { Pool } from "pg";
+ 
+ import { ParamsWithUserIdDto, UserDto } from "~/src/dtos";
++import { PgReadToken } from "~/src/infrastructure";
+ 
+ @Injectable()
+ export class GetUserByIdQuery {
+-  public constructor(private readonly __tracingService: TracingService) {}
++  public constructor(
++    @Inject(PgReadToken)
++    private readonly __pool: Pool,
++    private readonly __tracingService: TracingService,
++  ) {}
+ 
+   public ask(options: ParamsWithUserIdDto): Promise<UserDto | null> {
+     return this.__tracingService.traceAsyncFunction(
+       nameof(GetUserByIdQuery),
+-      () => {
+-        return Promise.resolve({
+-          id: options.id,
+-          name: `user${options.id}`,
+-          email: `user${options.id}@example.com`,
+-        });
++      async () => {
++        const { rows } = await this.__pool.query<UserDto>(
++          `
++            SELECT id, name, email
++            FROM users
++            WHERE id = $1;`,
++          [options.id],
++        );
++
++        return rows.length === 0 ? null : rows[0];
+       },
+     );
+   }
+diff --git a/src/data-access/users/list-users.query.ts b/src/data-access/users/list-users.query.ts
+index ff94f8f..8da4011 100644
+--- a/src/data-access/users/list-users.query.ts
++++ b/src/data-access/users/list-users.query.ts
+@@ -15,29 +15,49 @@
+  */
+ 
+ import { TracingService } from "@byndyusoft/nest-opentracing";
+-import { Injectable } from "@nestjs/common";
++import { Inject, Injectable } from "@nestjs/common";
++import { Pool } from "pg";
+ 
+ import { ListUsersQueryDto, UserDto } from "~/src/dtos";
++import { PgReadToken } from "~/src/infrastructure";
+ 
+ @Injectable()
+ export class ListUsersQuery {
+-  public constructor(private readonly __tracingService: TracingService) {}
++  public constructor(
++    @Inject(PgReadToken)
++    private readonly __pool: Pool,
++    private readonly __tracingService: TracingService,
++  ) {}
+ 
+   public ask(options: ListUsersQueryDto): Promise<UserDto[]> {
+     return this.__tracingService.traceAsyncFunction(
+       nameof(ListUsersQuery),
+-      () => {
+-        return Promise.resolve(
+-          Array.from({ length: options.pageSize }).map((_value, index) => {
+-            const id = BigInt(index + 1) + BigInt(options.pageToken);
+-
+-            return {
+-              id: String(id),
+-              name: `user${id}`,
+-              email: `user${id}@example.com`,
+-            };
+-          }),
++      async () => {
++        const { rows } = await this.__pool.query<UserDto>(
++          `
++            SELECT id, name, email
++            FROM users
++            WHERE CASE
++                    WHEN array_length($1::BIGINT[], 1) > 0 THEN id = ANY ($1)
++                    ELSE TRUE END
++              AND CASE
++                    WHEN array_length($2::TEXT[], 1) > 0 THEN name = ANY ($2)
++                    ELSE TRUE END
++              AND CASE
++                    WHEN array_length($3::TEXT[], 1) > 0 THEN email = ANY ($3)
++                    ELSE TRUE END
++            ORDER BY id DESC
++            LIMIT $4 OFFSET $5;`,
++          [
++            options.ids,
++            options.names,
++            options.emails,
++            options.pageSize,
++            options.pageToken,
++          ],
+         );
++
++        return rows;
+       },
+     );
+   }
+diff --git a/src/data-access/users/update-user.command.ts b/src/data-access/users/update-user.command.ts
+index d9b0f73..9118804 100644
+--- a/src/data-access/users/update-user.command.ts
++++ b/src/data-access/users/update-user.command.ts
+@@ -15,25 +15,37 @@
+  */
+ 
+ import { TracingService } from "@byndyusoft/nest-opentracing";
+-import { Injectable } from "@nestjs/common";
++import { Inject, Injectable } from "@nestjs/common";
++import { Pool } from "pg";
+ 
+ import { ParamsWithUserIdDto, UpdateUserDto, UserDto } from "~/src/dtos";
++import { PgWriteToken } from "~/src/infrastructure";
+ 
+ @Injectable()
+ export class UpdateUserCommand {
+-  public constructor(private readonly __tracingService: TracingService) {}
++  public constructor(
++    @Inject(PgWriteToken)
++    private readonly __pool: Pool,
++    private readonly __tracingService: TracingService,
++  ) {}
+ 
+   public execute(
+     options: ParamsWithUserIdDto & UpdateUserDto,
+   ): Promise<UserDto | null> {
+     return this.__tracingService.traceAsyncFunction(
+       nameof(UpdateUserCommand),
+-      () => {
+-        return Promise.resolve({
+-          id: options.id,
+-          name: options.name ?? `user${options.id}`,
+-          email: options.email ?? `user${options.id}@example.com`,
+-        });
++      async () => {
++        const { rows } = await this.__pool.query<UserDto>(
++          `
++            UPDATE users
++            SET name  = COALESCE($1, name),
++                email = COALESCE($2, email)
++            WHERE id = $3
++            RETURNING id, name, email;`,
++          [options.name, options.email, options.id],
++        );
++
++        return rows.length === 0 ? null : rows[0];
+       },
+     );
+   }
+-- 
+2.32.0
+```
+
+</details>
