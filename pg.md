@@ -1,13 +1,13 @@
 1. Install `pg`:
 
 ```bash
-yarn add pg
+yarn packages/app add pg
 ```
 
 and
 
 ```bash
-yarn add -D @types/pg
+yarn packages/app add --dev @types/pg
 ```
 
 2. Apply this patch to add PostgreSQL support to your NestJS application:
@@ -15,38 +15,38 @@ yarn add -D @types/pg
 <details>
 
 ```patch
-From e188e9b4faeb824521556f88ba072ab8cbc78d29 Mon Sep 17 00:00:00 2001
+From cad0589bcc8492191f0a6e96fdacc0e8a1d568f5 Mon Sep 17 00:00:00 2001
 From: KillWolfVlad <KillWolfVlad@users.noreply.github.com>
-Date: Fri, 13 Aug 2021 11:45:09 +0500
+Date: Sun, 19 Sep 2021 16:02:39 +0500
 Subject: [PATCH] feat: add pg
 
 ---
- .casc/config.yaml                             | 14 +++++
- .casc/values.yaml                             | 22 ++++++++
- src/infrastructure/config/dtos/config.dto.ts  |  6 +++
- src/infrastructure/config/dtos/index.ts       |  2 +
- .../config/dtos/pg-config.dto.ts              | 16 ++++++
- .../config/dtos/pg-connection-config.dto.ts   | 12 +++++
- src/infrastructure/index.ts                   |  1 +
- src/infrastructure/infrastructure.module.ts   |  3 ++
- src/infrastructure/pg/index.ts                |  1 +
- src/infrastructure/pg/pg.module.ts            | 51 +++++++++++++++++++
- src/infrastructure/pg/tokens/index.ts         |  2 +
- src/infrastructure/pg/tokens/pg-read.token.ts |  1 +
- .../pg/tokens/pg-write.token.ts               |  1 +
- 13 files changed, 132 insertions(+)
- create mode 100644 src/infrastructure/config/dtos/pg-config.dto.ts
- create mode 100644 src/infrastructure/config/dtos/pg-connection-config.dto.ts
- create mode 100644 src/infrastructure/pg/index.ts
- create mode 100644 src/infrastructure/pg/pg.module.ts
- create mode 100644 src/infrastructure/pg/tokens/index.ts
- create mode 100644 src/infrastructure/pg/tokens/pg-read.token.ts
- create mode 100644 src/infrastructure/pg/tokens/pg-write.token.ts
+ packages/app/.casc/config.yaml                | 14 ++++
+ packages/app/.casc/values.yaml                | 24 +++++++
+ .../infrastructure/config/dtos/configDto.ts   |  6 ++
+ .../src/infrastructure/config/dtos/index.ts   |  2 +
+ .../infrastructure/config/dtos/pgConfigDto.ts | 32 ++++++++++
+ .../config/dtos/pgConnectionConfigDto.ts      | 30 +++++++++
+ packages/app/src/infrastructure/index.ts      |  1 +
+ .../infrastructure/infrastructureModule.ts    |  3 +
+ packages/app/src/infrastructure/pg/index.ts   | 17 +++++
+ .../app/src/infrastructure/pg/pgModule.ts     | 64 +++++++++++++++++++
+ .../app/src/infrastructure/pg/tokens/index.ts | 18 ++++++
+ .../pg/tokens/pgReadPoolToken.ts              | 17 +++++
+ .../pg/tokens/pgWritePoolToken.ts             | 17 +++++
+ 13 files changed, 245 insertions(+)
+ create mode 100644 packages/app/src/infrastructure/config/dtos/pgConfigDto.ts
+ create mode 100644 packages/app/src/infrastructure/config/dtos/pgConnectionConfigDto.ts
+ create mode 100644 packages/app/src/infrastructure/pg/index.ts
+ create mode 100644 packages/app/src/infrastructure/pg/pgModule.ts
+ create mode 100644 packages/app/src/infrastructure/pg/tokens/index.ts
+ create mode 100644 packages/app/src/infrastructure/pg/tokens/pgReadPoolToken.ts
+ create mode 100644 packages/app/src/infrastructure/pg/tokens/pgWritePoolToken.ts
 
-diff --git a/.casc/config.yaml b/.casc/config.yaml
-index 1a23e75..e2ba8a0 100644
---- a/.casc/config.yaml
-+++ b/.casc/config.yaml
+diff --git a/packages/app/.casc/config.yaml b/packages/app/.casc/config.yaml
+index d1a0696..462e05d 100644
+--- a/packages/app/.casc/config.yaml
++++ b/packages/app/.casc/config.yaml
 @@ -1,5 +1,19 @@
  ################################################################################
  
@@ -54,44 +54,46 @@ index 1a23e75..e2ba8a0 100644
 +  ##############################################################################
 +  read:
 +    connectionString: {{{PG_READ_CONNECTION_STRING}}}
-+    poolMin: {{{PG_READ_POOL_MIN}}}
-+    poolMax: {{{PG_READ_POOL_MAX}}}
++    connectionTimeout: {{{PG_READ_CONNECTION_TIMEOUT}}}
++    poolSize: {{{PG_READ_POOL_SIZE}}}
 +  ##############################################################################
 +  write:
 +    connectionString: {{{PG_WRITE_CONNECTION_STRING}}}
-+    poolMin: {{{PG_WRITE_POOL_MIN}}}
-+    poolMax: {{{PG_WRITE_POOL_MAX}}}
++    connectionTimeout: {{{PG_WRITE_CONNECTION_TIMEOUT}}}
++    poolSize: {{{PG_WRITE_POOL_SIZE}}}
 +
 +################################################################################
 +
  http:
    port: {{{HTTP_PORT}}}
    host: {{{HTTP_HOST}}}
-diff --git a/.casc/values.yaml b/.casc/values.yaml
-index cb1e7b9..de36b40 100644
---- a/.casc/values.yaml
-+++ b/.casc/values.yaml
-@@ -1,5 +1,27 @@
+diff --git a/packages/app/.casc/values.yaml b/packages/app/.casc/values.yaml
+index 40383a6..fe22083 100644
+--- a/packages/app/.casc/values.yaml
++++ b/packages/app/.casc/values.yaml
+@@ -1,5 +1,29 @@
  ################################################################################
  
 +PG_READ_CONNECTION_STRING:
-+  default: postgresql://postgres:postgres@localhost:5432/postgres
++  local: postgresql://postgres:postgres@localhost:5432/postgres
++  default: null
 +
-+PG_READ_POOL_MIN:
-+  default: 0
++PG_READ_CONNECTION_TIMEOUT:
++  default: 60000
 +
-+PG_READ_POOL_MAX:
++PG_READ_POOL_SIZE:
 +  default: 10
 +
 +################################################################################
 +
 +PG_WRITE_CONNECTION_STRING:
-+  default: postgresql://postgres:postgres@localhost:5432/postgres
++  local: postgresql://postgres:postgres@localhost:5432/postgres
++  default: null
 +
-+PG_WRITE_POOL_MIN:
-+  default: 0
++PG_WRITE_CONNECTION_TIMEOUT:
++  default: 60000
 +
-+PG_WRITE_POOL_MAX:
++PG_WRITE_POOL_SIZE:
 +  default: 10
 +
 +################################################################################
@@ -99,15 +101,15 @@ index cb1e7b9..de36b40 100644
  HTTP_PORT:
    default: 8080
  
-diff --git a/src/infrastructure/config/dtos/config.dto.ts b/src/infrastructure/config/dtos/config.dto.ts
-index 1d7bdf3..b20a087 100644
---- a/src/infrastructure/config/dtos/config.dto.ts
-+++ b/src/infrastructure/config/dtos/config.dto.ts
-@@ -19,8 +19,14 @@ import { Type } from "class-transformer";
- import { IsDefined, ValidateNested } from "class-validator";
+diff --git a/packages/app/src/infrastructure/config/dtos/configDto.ts b/packages/app/src/infrastructure/config/dtos/configDto.ts
+index ac7e709..53cf9dd 100644
+--- a/packages/app/src/infrastructure/config/dtos/configDto.ts
++++ b/packages/app/src/infrastructure/config/dtos/configDto.ts
+@@ -19,8 +19,14 @@ import { IsDefined, ValidateNested } from "class-validator";
  
- import { HttpConfigDto } from "./http-config.dto";
-+import { PgConfigDto } from "./pg-config.dto";
+ import { HttpConfigDto } from "./httpConfigDto";
+ import { LoggerConfigDto } from "./loggerConfigDto";
++import { PgConfigDto } from "./pgConfigDto";
  
  export class ConfigDto {
 +  @Type(() => PgConfigDto)
@@ -118,26 +120,42 @@ index 1d7bdf3..b20a087 100644
    @Type(() => HttpConfigDto)
    @IsDefined()
    @ValidateNested()
-diff --git a/src/infrastructure/config/dtos/index.ts b/src/infrastructure/config/dtos/index.ts
-index 6fa5ac2..07ebbc2 100644
---- a/src/infrastructure/config/dtos/index.ts
-+++ b/src/infrastructure/config/dtos/index.ts
-@@ -16,3 +16,5 @@
- 
- export * from "./config.dto";
- export * from "./http-config.dto";
-+export * from "./pg-config.dto";
-+export * from "./pg-connection-config.dto";
-diff --git a/src/infrastructure/config/dtos/pg-config.dto.ts b/src/infrastructure/config/dtos/pg-config.dto.ts
+diff --git a/packages/app/src/infrastructure/config/dtos/index.ts b/packages/app/src/infrastructure/config/dtos/index.ts
+index b446f08..59937ee 100644
+--- a/packages/app/src/infrastructure/config/dtos/index.ts
++++ b/packages/app/src/infrastructure/config/dtos/index.ts
+@@ -17,3 +17,5 @@
+ export * from "./configDto";
+ export * from "./httpConfigDto";
+ export * from "./loggerConfigDto";
++export * from "./pgConfigDto";
++export * from "./pgConnectionConfigDto";
+diff --git a/packages/app/src/infrastructure/config/dtos/pgConfigDto.ts b/packages/app/src/infrastructure/config/dtos/pgConfigDto.ts
 new file mode 100644
-index 0000000..1d070c3
+index 0000000..aad0507
 --- /dev/null
-+++ b/src/infrastructure/config/dtos/pg-config.dto.ts
-@@ -0,0 +1,16 @@
++++ b/packages/app/src/infrastructure/config/dtos/pgConfigDto.ts
+@@ -0,0 +1,32 @@
++/*
++ * Copyright 2021 Byndyusoft
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *     http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
 +import { Type } from "class-transformer";
 +import { IsDefined, ValidateNested } from "class-validator";
 +
-+import { PgConnectionConfigDto } from "./pg-connection-config.dto";
++import { PgConnectionConfigDto } from "./pgConnectionConfigDto";
 +
 +export class PgConfigDto {
 +  @Type(() => PgConnectionConfigDto)
@@ -150,80 +168,129 @@ index 0000000..1d070c3
 +  @ValidateNested()
 +  public readonly write!: PgConnectionConfigDto;
 +}
-diff --git a/src/infrastructure/config/dtos/pg-connection-config.dto.ts b/src/infrastructure/config/dtos/pg-connection-config.dto.ts
+diff --git a/packages/app/src/infrastructure/config/dtos/pgConnectionConfigDto.ts b/packages/app/src/infrastructure/config/dtos/pgConnectionConfigDto.ts
 new file mode 100644
-index 0000000..dedf850
+index 0000000..ab2eca4
 --- /dev/null
-+++ b/src/infrastructure/config/dtos/pg-connection-config.dto.ts
-@@ -0,0 +1,12 @@
-+import { IsNumber, IsString } from "class-validator";
++++ b/packages/app/src/infrastructure/config/dtos/pgConnectionConfigDto.ts
+@@ -0,0 +1,30 @@
++/*
++ * Copyright 2021 Byndyusoft
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *     http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++import { IsInt, IsString, Min } from "class-validator";
 +
 +export class PgConnectionConfigDto {
 +  @IsString()
 +  public readonly connectionString!: string;
 +
-+  @IsNumber()
-+  public readonly poolMin!: number;
++  @IsInt()
++  @Min(0)
++  public readonly connectionTimeout!: number;
 +
-+  @IsNumber()
-+  public readonly poolMax!: number;
++  @IsInt()
++  @Min(1)
++  public readonly poolSize!: number;
 +}
-diff --git a/src/infrastructure/index.ts b/src/infrastructure/index.ts
-index 9fb0e0c..f504008 100644
---- a/src/infrastructure/index.ts
-+++ b/src/infrastructure/index.ts
+diff --git a/packages/app/src/infrastructure/index.ts b/packages/app/src/infrastructure/index.ts
+index f9bb302..b231eca 100644
+--- a/packages/app/src/infrastructure/index.ts
++++ b/packages/app/src/infrastructure/index.ts
 @@ -17,3 +17,4 @@
  export * from "./api";
- export * from "./bootstrap";
  export * from "./config";
+ export * from "./packageJson";
 +export * from "./pg";
-diff --git a/src/infrastructure/infrastructure.module.ts b/src/infrastructure/infrastructure.module.ts
-index 9145984..ec981ce 100644
---- a/src/infrastructure/infrastructure.module.ts
-+++ b/src/infrastructure/infrastructure.module.ts
-@@ -32,6 +32,7 @@ import { BootstrapModule } from "./bootstrap/bootstrap.module";
- import { ConfigModule } from "./config/config.module";
- import { ExceptionsModule } from "./exceptions/exceptions.module";
- import { HealthCheckModule } from "./health-check/health-check.module";
-+import { PgModule } from "./pg/pg.module";
+diff --git a/packages/app/src/infrastructure/infrastructureModule.ts b/packages/app/src/infrastructure/infrastructureModule.ts
+index c3ecb2d..9d547fd 100644
+--- a/packages/app/src/infrastructure/infrastructureModule.ts
++++ b/packages/app/src/infrastructure/infrastructureModule.ts
+@@ -35,6 +35,7 @@ import { ConfigModule } from "./config/configModule";
+ import { ExceptionsModule } from "./exceptions/exceptionsModule";
+ import { HealthCheckModule } from "./healthCheck/healthCheckModule";
+ import { PackageJsonModule } from "./packageJson/packageJsonModule";
++import { PgModule } from "./pg/pgModule";
+ import { ConfigDto, ConfigEnvToken } from "./config";
+ import { PackageJsonDto } from "./packageJson";
  
- ApiTags("Infrastructure")(PromController);
- 
-@@ -65,6 +66,8 @@ ApiTags("Infrastructure")(PromController);
+@@ -106,6 +107,8 @@ ApiTags("Infrastructure")(PromController);
        },
      }),
      HealthCheckModule,
-+    // pg
++    // Extra modules
 +    PgModule,
      // ExceptionsModule must be registered after all modules with exception filters
      ExceptionsModule,
    ],
-diff --git a/src/infrastructure/pg/index.ts b/src/infrastructure/pg/index.ts
+diff --git a/packages/app/src/infrastructure/pg/index.ts b/packages/app/src/infrastructure/pg/index.ts
 new file mode 100644
-index 0000000..d1ea1d7
+index 0000000..e784703
 --- /dev/null
-+++ b/src/infrastructure/pg/index.ts
-@@ -0,0 +1 @@
++++ b/packages/app/src/infrastructure/pg/index.ts
+@@ -0,0 +1,17 @@
++/*
++ * Copyright 2021 Byndyusoft
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *     http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
 +export * from "./tokens";
-diff --git a/src/infrastructure/pg/pg.module.ts b/src/infrastructure/pg/pg.module.ts
+diff --git a/packages/app/src/infrastructure/pg/pgModule.ts b/packages/app/src/infrastructure/pg/pgModule.ts
 new file mode 100644
-index 0000000..83c2062
+index 0000000..8fd9521
 --- /dev/null
-+++ b/src/infrastructure/pg/pg.module.ts
-@@ -0,0 +1,51 @@
++++ b/packages/app/src/infrastructure/pg/pgModule.ts
+@@ -0,0 +1,64 @@
++/*
++ * Copyright 2021 Byndyusoft
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *     http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
 +import { Global, Inject, Module, OnModuleDestroy } from "@nestjs/common";
-+import _ from "lodash";
 +import { Pool } from "pg";
 +
 +import { ConfigDto, PgConnectionConfigDto } from "../config";
 +
-+import { PgReadToken, PgWriteToken } from "./tokens";
++import { PgReadPoolToken, PgWritePoolToken } from "./tokens";
 +
-+function createPgPool(config: PgConnectionConfigDto): Pool {
++function createPgPool(pgConnectionConfig: PgConnectionConfigDto): Pool {
 +  return new Pool({
-+    connectionString: config.connectionString,
-+    min: config.poolMin,
-+    max: config.poolMax,
++    connectionString: pgConnectionConfig.connectionString,
++    connectionTimeoutMillis: pgConnectionConfig.connectionTimeout,
++    max: pgConnectionConfig.poolSize,
 +  });
 +}
 +
@@ -231,59 +298,105 @@ index 0000000..83c2062
 +@Module({
 +  providers: [
 +    {
-+      provide: PgReadToken,
-+      inject: [ConfigDto, PgWriteToken],
-+      useFactory: (config: ConfigDto, pgWrite: Pool) =>
-+        _.isEqual(config.pg.read, config.pg.write)
-+          ? pgWrite
++      provide: PgReadPoolToken,
++      inject: [ConfigDto, PgWritePoolToken],
++      useFactory: (config: ConfigDto, pgWritePool: Pool) =>
++        config.pg.write.connectionString === config.pg.read.connectionString
++          ? pgWritePool
 +          : createPgPool(config.pg.read),
 +    },
 +    {
-+      provide: PgWriteToken,
++      provide: PgWritePoolToken,
 +      inject: [ConfigDto],
 +      useFactory: (config: ConfigDto) => createPgPool(config.pg.write),
 +    },
 +  ],
-+  exports: [PgReadToken, PgWriteToken],
++  exports: [PgReadPoolToken, PgWritePoolToken],
 +})
 +export class PgModule implements OnModuleDestroy {
 +  public constructor(
-+    @Inject(PgReadToken)
-+    private readonly __pgRead: Pool,
-+    @Inject(PgWriteToken)
-+    private readonly __pgWrite: Pool,
++    @Inject(PgReadPoolToken) private readonly __pgReadPool: Pool,
++    @Inject(PgWritePoolToken) private readonly __pgWritePool: Pool,
 +  ) {}
 +
 +  public async onModuleDestroy(): Promise<void> {
-+    if (this.__pgRead !== this.__pgWrite) {
-+      await this.__pgRead.end();
++    if (this.__pgReadPool !== this.__pgWritePool) {
++      await this.__pgReadPool.end();
 +    }
 +
-+    await this.__pgWrite.end();
++    await this.__pgWritePool.end();
 +  }
 +}
-diff --git a/src/infrastructure/pg/tokens/index.ts b/src/infrastructure/pg/tokens/index.ts
+diff --git a/packages/app/src/infrastructure/pg/tokens/index.ts b/packages/app/src/infrastructure/pg/tokens/index.ts
 new file mode 100644
-index 0000000..09c21f4
+index 0000000..abd9842
 --- /dev/null
-+++ b/src/infrastructure/pg/tokens/index.ts
-@@ -0,0 +1,2 @@
-+export * from "./pg-read.token";
-+export * from "./pg-write.token";
-diff --git a/src/infrastructure/pg/tokens/pg-read.token.ts b/src/infrastructure/pg/tokens/pg-read.token.ts
++++ b/packages/app/src/infrastructure/pg/tokens/index.ts
+@@ -0,0 +1,18 @@
++/*
++ * Copyright 2021 Byndyusoft
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *     http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++export * from "./pgReadPoolToken";
++export * from "./pgWritePoolToken";
+diff --git a/packages/app/src/infrastructure/pg/tokens/pgReadPoolToken.ts b/packages/app/src/infrastructure/pg/tokens/pgReadPoolToken.ts
 new file mode 100644
-index 0000000..15e78cc
+index 0000000..65c0253
 --- /dev/null
-+++ b/src/infrastructure/pg/tokens/pg-read.token.ts
-@@ -0,0 +1 @@
-+export const PgReadToken = Symbol("PgReadToken");
-diff --git a/src/infrastructure/pg/tokens/pg-write.token.ts b/src/infrastructure/pg/tokens/pg-write.token.ts
++++ b/packages/app/src/infrastructure/pg/tokens/pgReadPoolToken.ts
+@@ -0,0 +1,17 @@
++/*
++ * Copyright 2021 Byndyusoft
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *     http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++export const PgReadPoolToken = Symbol("PgReadPoolToken");
+diff --git a/packages/app/src/infrastructure/pg/tokens/pgWritePoolToken.ts b/packages/app/src/infrastructure/pg/tokens/pgWritePoolToken.ts
 new file mode 100644
-index 0000000..065b870
+index 0000000..28d631d
 --- /dev/null
-+++ b/src/infrastructure/pg/tokens/pg-write.token.ts
-@@ -0,0 +1 @@
-+export const PgWriteToken = Symbol("PgWriteToken");
++++ b/packages/app/src/infrastructure/pg/tokens/pgWritePoolToken.ts
+@@ -0,0 +1,17 @@
++/*
++ * Copyright 2021 Byndyusoft
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *     http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++export const PgWritePoolToken = Symbol("PgWritePoolToken");
 -- 
 2.32.0
 ```
@@ -295,23 +408,23 @@ index 0000000..065b870
 <details>
 
 ```patch
-From b78db2cc591bfd43e132eb80f479c60f2d17e533 Mon Sep 17 00:00:00 2001
+From 5735f958778e9fd23961ece5af7d8559f740ee4f Mon Sep 17 00:00:00 2001
 From: KillWolfVlad <KillWolfVlad@users.noreply.github.com>
-Date: Mon, 16 Aug 2021 12:40:43 +0500
+Date: Sun, 19 Sep 2021 16:38:06 +0500
 Subject: [PATCH] feat: add pg support to commands and queries
 
 ---
- src/data-access/users/create-user.command.ts  | 28 +++++++----
- src/data-access/users/get-user-by-id.query.ts | 26 +++++++----
- src/data-access/users/list-users.query.ts     | 46 +++++++++++++------
- src/data-access/users/update-user.command.ts  | 28 +++++++----
- 4 files changed, 91 insertions(+), 37 deletions(-)
+ .../src/dataAccess/users/createUserCommand.ts | 26 +++++++----
+ .../src/dataAccess/users/getUserByIdQuery.ts  | 25 +++++++----
+ .../src/dataAccess/users/listUsersQuery.ts    | 45 +++++++++++++------
+ .../src/dataAccess/users/updateUserCommand.ts | 27 +++++++----
+ 4 files changed, 86 insertions(+), 37 deletions(-)
 
-diff --git a/src/data-access/users/create-user.command.ts b/src/data-access/users/create-user.command.ts
-index d9958a1..c1a3d2d 100644
---- a/src/data-access/users/create-user.command.ts
-+++ b/src/data-access/users/create-user.command.ts
-@@ -15,23 +15,35 @@
+diff --git a/packages/app/src/dataAccess/users/createUserCommand.ts b/packages/app/src/dataAccess/users/createUserCommand.ts
+index 0d8b90e..fdf68c3 100644
+--- a/packages/app/src/dataAccess/users/createUserCommand.ts
++++ b/packages/app/src/dataAccess/users/createUserCommand.ts
+@@ -15,23 +15,33 @@
   */
  
  import { TracingService } from "@byndyusoft/nest-opentracing";
@@ -319,15 +432,14 @@ index d9958a1..c1a3d2d 100644
 +import { Inject, Injectable } from "@nestjs/common";
 +import { Pool } from "pg";
  
- import { CreateUserDto, UserDto } from "~/src/dtos";
-+import { PgWriteToken } from "~/src/infrastructure";
++import { PgWritePoolToken } from "~/src/infrastructure";
+ import { CreateUserDto, UserDto } from "ᐸDtosᐳ";
  
  @Injectable()
  export class CreateUserCommand {
 -  public constructor(private readonly __tracingService: TracingService) {}
 +  public constructor(
-+    @Inject(PgWriteToken)
-+    private readonly __pool: Pool,
++    @Inject(PgWritePoolToken) private readonly __pgWritePool: Pool,
 +    private readonly __tracingService: TracingService,
 +  ) {}
  
@@ -343,11 +455,10 @@ index d9958a1..c1a3d2d 100644
 +      async () => {
 +        const {
 +          rows: [row],
-+        } = await this.__pool.query<UserDto>(
++        } = await this.__pgWritePool.query<UserDto>(
 +          `
 +            INSERT INTO users(name, email)
-+            VALUES ($1, $2)
-+            RETURNING id, name, email;`,
++            VALUES ($1, $2) RETURNING id, name, email;`,
 +          [options.name, options.email],
 +        );
 +
@@ -355,11 +466,11 @@ index d9958a1..c1a3d2d 100644
        },
      );
    }
-diff --git a/src/data-access/users/get-user-by-id.query.ts b/src/data-access/users/get-user-by-id.query.ts
-index 805c6c6..0417856 100644
---- a/src/data-access/users/get-user-by-id.query.ts
-+++ b/src/data-access/users/get-user-by-id.query.ts
-@@ -15,23 +15,33 @@
+diff --git a/packages/app/src/dataAccess/users/getUserByIdQuery.ts b/packages/app/src/dataAccess/users/getUserByIdQuery.ts
+index 6cdb8d2..e597fe7 100644
+--- a/packages/app/src/dataAccess/users/getUserByIdQuery.ts
++++ b/packages/app/src/dataAccess/users/getUserByIdQuery.ts
+@@ -15,23 +15,32 @@
   */
  
  import { TracingService } from "@byndyusoft/nest-opentracing";
@@ -367,15 +478,14 @@ index 805c6c6..0417856 100644
 +import { Inject, Injectable } from "@nestjs/common";
 +import { Pool } from "pg";
  
- import { ParamsWithUserIdDto, UserDto } from "~/src/dtos";
-+import { PgReadToken } from "~/src/infrastructure";
++import { PgReadPoolToken } from "~/src/infrastructure";
+ import { ParamsWithUserIdDto, UserDto } from "ᐸDtosᐳ";
  
  @Injectable()
  export class GetUserByIdQuery {
 -  public constructor(private readonly __tracingService: TracingService) {}
 +  public constructor(
-+    @Inject(PgReadToken)
-+    private readonly __pool: Pool,
++    @Inject(PgReadPoolToken) private readonly __pgReadPool: Pool,
 +    private readonly __tracingService: TracingService,
 +  ) {}
  
@@ -389,7 +499,7 @@ index 805c6c6..0417856 100644
 -          email: `user${options.id}@example.com`,
 -        });
 +      async () => {
-+        const { rows } = await this.__pool.query<UserDto>(
++        const { rows } = await this.__pgReadPool.query<UserDto>(
 +          `
 +            SELECT id, name, email
 +            FROM users
@@ -401,11 +511,11 @@ index 805c6c6..0417856 100644
        },
      );
    }
-diff --git a/src/data-access/users/list-users.query.ts b/src/data-access/users/list-users.query.ts
-index ff94f8f..8da4011 100644
---- a/src/data-access/users/list-users.query.ts
-+++ b/src/data-access/users/list-users.query.ts
-@@ -15,29 +15,49 @@
+diff --git a/packages/app/src/dataAccess/users/listUsersQuery.ts b/packages/app/src/dataAccess/users/listUsersQuery.ts
+index 82933ad..ad2fd4e 100644
+--- a/packages/app/src/dataAccess/users/listUsersQuery.ts
++++ b/packages/app/src/dataAccess/users/listUsersQuery.ts
+@@ -15,29 +15,48 @@
   */
  
  import { TracingService } from "@byndyusoft/nest-opentracing";
@@ -413,15 +523,14 @@ index ff94f8f..8da4011 100644
 +import { Inject, Injectable } from "@nestjs/common";
 +import { Pool } from "pg";
  
- import { ListUsersQueryDto, UserDto } from "~/src/dtos";
-+import { PgReadToken } from "~/src/infrastructure";
++import { PgReadPoolToken } from "~/src/infrastructure";
+ import { ListUsersQueryDto, UserDto } from "ᐸDtosᐳ";
  
  @Injectable()
  export class ListUsersQuery {
 -  public constructor(private readonly __tracingService: TracingService) {}
 +  public constructor(
-+    @Inject(PgReadToken)
-+    private readonly __pool: Pool,
++    @Inject(PgReadPoolToken) private readonly __pgReadPool: Pool,
 +    private readonly __tracingService: TracingService,
 +  ) {}
  
@@ -440,7 +549,7 @@ index ff94f8f..8da4011 100644
 -            };
 -          }),
 +      async () => {
-+        const { rows } = await this.__pool.query<UserDto>(
++        const { rows } = await this.__pgReadPool.query<UserDto>(
 +          `
 +            SELECT id, name, email
 +            FROM users
@@ -468,11 +577,11 @@ index ff94f8f..8da4011 100644
        },
      );
    }
-diff --git a/src/data-access/users/update-user.command.ts b/src/data-access/users/update-user.command.ts
-index d9b0f73..9118804 100644
---- a/src/data-access/users/update-user.command.ts
-+++ b/src/data-access/users/update-user.command.ts
-@@ -15,25 +15,37 @@
+diff --git a/packages/app/src/dataAccess/users/updateUserCommand.ts b/packages/app/src/dataAccess/users/updateUserCommand.ts
+index 20f7352..73452ad 100644
+--- a/packages/app/src/dataAccess/users/updateUserCommand.ts
++++ b/packages/app/src/dataAccess/users/updateUserCommand.ts
+@@ -15,25 +15,36 @@
   */
  
  import { TracingService } from "@byndyusoft/nest-opentracing";
@@ -480,15 +589,14 @@ index d9b0f73..9118804 100644
 +import { Inject, Injectable } from "@nestjs/common";
 +import { Pool } from "pg";
  
- import { ParamsWithUserIdDto, UpdateUserDto, UserDto } from "~/src/dtos";
-+import { PgWriteToken } from "~/src/infrastructure";
++import { PgWritePoolToken } from "~/src/infrastructure";
+ import { ParamsWithUserIdDto, UpdateUserDto, UserDto } from "ᐸDtosᐳ";
  
  @Injectable()
  export class UpdateUserCommand {
 -  public constructor(private readonly __tracingService: TracingService) {}
 +  public constructor(
-+    @Inject(PgWriteToken)
-+    private readonly __pool: Pool,
++    @Inject(PgWritePoolToken) private readonly __pgWritePool: Pool,
 +    private readonly __tracingService: TracingService,
 +  ) {}
  
@@ -504,7 +612,7 @@ index d9b0f73..9118804 100644
 -          email: options.email ?? `user${options.id}@example.com`,
 -        });
 +      async () => {
-+        const { rows } = await this.__pool.query<UserDto>(
++        const { rows } = await this.__pgWritePool.query<UserDto>(
 +          `
 +            UPDATE users
 +            SET name  = COALESCE($1, name),
