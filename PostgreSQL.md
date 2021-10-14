@@ -1,13 +1,7 @@
 1. Install `pg`:
 
 ```bash
-yarn packages/app add pg
-```
-
-and
-
-```bash
-yarn packages/app add --dev @types/pg
+yarn packages/app add pg && yarn packages/app add --dev @types/pg
 ```
 
 2. Apply this patch to add PostgreSQL support to your NestJS application:
