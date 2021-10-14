@@ -1,3 +1,3 @@
 ## Patches
 
-- [[pg]]
+- [[PostgreSQL]]
