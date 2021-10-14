@@ -397,7 +397,7 @@ index 0000000..28d631d
 
 </details>
 
-3. Optional apply this patch to add PostgreSQL support to example commands and queries:
+Optional apply this patch to add PostgreSQL support to example commands and queries:
 
 <details>
 
