@@ -225,150 +225,429 @@ Optional apply this patch to add PostgreSQL support to example commands and quer
 <details>
 
 ```patch
-From 5735f958778e9fd23961ece5af7d8559f740ee4f Mon Sep 17 00:00:00 2001
+From eeb06d4eca4f8005cae0874ce47a0259c21f7a39 Mon Sep 17 00:00:00 2001
 From: KillWolfVlad <KillWolfVlad@users.noreply.github.com>
-Date: Sun, 19 Sep 2021 16:38:06 +0500
-Subject: [PATCH] feat: add pg support to commands and queries
+Date: Sat, 27 Nov 2021 12:50:57 +0500
+Subject: [PATCH] feat: add pg support for commands and queries
 
 ---
- .../src/dataAccess/users/createUserCommand.ts | 26 +++++++----
- .../src/dataAccess/users/getUserByIdQuery.ts  | 25 +++++++----
- .../src/dataAccess/users/listUsersQuery.ts    | 45 +++++++++++++------
- .../src/dataAccess/users/updateUserCommand.ts | 27 +++++++----
- 4 files changed, 86 insertions(+), 37 deletions(-)
+ .../app/src/dataAccess/dataAccessModule.ts    |  4 -
+ .../dataAccess/users/checkUserExistsQuery.ts  | 22 ++---
+ .../src/dataAccess/users/createUserCommand.ts | 66 ++++++++-------
+ .../src/dataAccess/users/deleteUserCommand.ts | 78 ++++++++++--------
+ .../src/dataAccess/users/getUserByIdQuery.ts  | 25 ++++--
+ .../src/dataAccess/users/listUsersQuery.ts    | 54 ++++++++-----
+ .../src/dataAccess/users/updateUserCommand.ts | 80 +++++++++++--------
+ 7 files changed, 189 insertions(+), 140 deletions(-)
 
-diff --git a/packages/app/src/dataAccess/users/createUserCommand.ts b/packages/app/src/dataAccess/users/createUserCommand.ts
-index 0d8b90e..fdf68c3 100644
---- a/packages/app/src/dataAccess/users/createUserCommand.ts
-+++ b/packages/app/src/dataAccess/users/createUserCommand.ts
-@@ -15,23 +15,33 @@
+diff --git a/packages/app/src/dataAccess/dataAccessModule.ts b/packages/app/src/dataAccess/dataAccessModule.ts
+index 8e17ce3..d5f496c 100644
+--- a/packages/app/src/dataAccess/dataAccessModule.ts
++++ b/packages/app/src/dataAccess/dataAccessModule.ts
+@@ -15,9 +15,6 @@
+  */
+ 
+ import { Global, Module } from "@nestjs/common";
+-import { TypeOrmModule } from "@nestjs/typeorm";
+-
+-import * as entities from "ᐸEntitiesᐳ";
+ 
+ import * as users from "./users";
+ 
+@@ -25,7 +22,6 @@ const providers = [...Object.values(users)];
+ 
+ @Global()
+ @Module({
+-  imports: [TypeOrmModule.forFeature(Object.values(entities))],
+   providers,
+   exports: providers,
+ })
+diff --git a/packages/app/src/dataAccess/users/checkUserExistsQuery.ts b/packages/app/src/dataAccess/users/checkUserExistsQuery.ts
+index 15d19d7..45faf92 100644
+--- a/packages/app/src/dataAccess/users/checkUserExistsQuery.ts
++++ b/packages/app/src/dataAccess/users/checkUserExistsQuery.ts
+@@ -15,18 +15,17 @@
   */
  
  import { TracingService } from "@byndyusoft/nest-opentracing";
 -import { Injectable } from "@nestjs/common";
+-import { InjectRepository } from "@nestjs/typeorm";
+-import { Repository } from "typeorm";
 +import { Inject, Injectable } from "@nestjs/common";
 +import { Pool } from "pg";
  
++import { PgReadPoolToken } from "~/src/infrastructure";
+ import { ParamsWithUserIdDto } from "ᐸDtosᐳ";
+ import { UserEntity } from "ᐸEntitiesᐳ";
+ 
+ @Injectable()
+ export class CheckUserExistsQuery {
+   public constructor(
+-    @InjectRepository(UserEntity)
+-    private readonly __userRepository: Repository<UserEntity>,
++    @Inject(PgReadPoolToken) private readonly __pgReadPool: Pool,
+     private readonly __tracingService: TracingService,
+   ) {}
+ 
+@@ -34,11 +33,16 @@ export class CheckUserExistsQuery {
+     return this.__tracingService.traceAsyncFunction(
+       nameof(CheckUserExistsQuery),
+       async () => {
+-        const user = await this.__userRepository.findOne(options.userId, {
+-          select: ["userId"],
+-        });
++        const { rows } = await this.__pgReadPool.query<UserEntity>(
++          `
++            SELECT id as "userId"
++            FROM users
++            WHERE id = $1
++              AND deleted_at IS NULL;`,
++          [options.userId],
++        );
+ 
+-        return !!user;
++        return rows.length > 0;
+       },
+     );
+   }
+diff --git a/packages/app/src/dataAccess/users/createUserCommand.ts b/packages/app/src/dataAccess/users/createUserCommand.ts
+index af973bd..b1a4ea5 100644
+--- a/packages/app/src/dataAccess/users/createUserCommand.ts
++++ b/packages/app/src/dataAccess/users/createUserCommand.ts
+@@ -15,60 +15,70 @@
+  */
+ 
+ import { TracingService } from "@byndyusoft/nest-opentracing";
+-import { Injectable } from "@nestjs/common";
+-import { keys } from "ts-transformer-keys";
+-import { Connection, EntityManager } from "typeorm";
++import { Inject, Injectable } from "@nestjs/common";
++import { Pool, PoolClient } from "pg";
+ 
 +import { PgWritePoolToken } from "~/src/infrastructure";
+ import {
+   UserEntityToUserDtoMapper,
+   UserEntityToUserOutboxDtoMapper,
+ } from "~/src/mappers";
  import { CreateUserDto, UserDto } from "ᐸDtosᐳ";
+-import { UserEntity, UserOutboxEntity } from "ᐸEntitiesᐳ";
++import { UserEntity } from "ᐸEntitiesᐳ";
  
  @Injectable()
  export class CreateUserCommand {
--  public constructor(private readonly __tracingService: TracingService) {}
-+  public constructor(
+   public constructor(
+-    private readonly __connection: Connection,
 +    @Inject(PgWritePoolToken) private readonly __pgWritePool: Pool,
-+    private readonly __tracingService: TracingService,
-+  ) {}
+     private readonly __tracingService: TracingService,
+   ) {}
+ 
+   private static async __execute(
+-    entityManager: EntityManager,
++    client: PoolClient,
+     options: CreateUserDto,
+   ): Promise<UserDto> {
+-    const userRepository = entityManager.getRepository(UserEntity);
+-
+-    const userOutboxRepository = entityManager.getRepository(UserOutboxEntity);
+-
+-    const insertResult = await userRepository
+-      .createQueryBuilder()
+-      .insert()
+-      .values(options)
+-      .returning(keys<UserEntity>())
+-      .execute();
+-
+-    const insertedEntities = insertResult.generatedMaps as UserEntity[];
++    const { rows } = await client.query<UserEntity>(
++      `
++        INSERT INTO users(name, email, version)
++        VALUES ($1, $2, 1)
++        RETURNING id AS "userId", name AS "name", email AS "email", version AS "userVersion";`,
++      [options.name, options.email],
++    );
+ 
+     const now = new Date();
+ 
+-    await userOutboxRepository.insert(
+-      UserEntityToUserOutboxDtoMapper.map(...insertedEntities).map((x) => ({
+-        entity: x,
+-        timestamp: now,
+-      })),
++    await client.query(
++      `
++        INSERT INTO users_outbox(entity, timestamp)
++        VALUES ($1, $2);`,
++      [UserEntityToUserOutboxDtoMapper.map(...rows)[0], now],
+     );
+ 
+-    return UserEntityToUserDtoMapper.map(...insertedEntities)[0];
++    return UserEntityToUserDtoMapper.map(...rows)[0];
+   }
  
    public execute(options: CreateUserDto): Promise<UserDto> {
      return this.__tracingService.traceAsyncFunction(
        nameof(CreateUserCommand),
--      () => {
--        return Promise.resolve({
--          id: "1",
--          name: options.name,
--          email: options.email,
--        });
+-      () =>
+-        this.__connection.transaction((entityManager) =>
+-          CreateUserCommand.__execute(entityManager, options),
+-        ),
 +      async () => {
-+        const {
-+          rows: [row],
-+        } = await this.__pgWritePool.query<UserDto>(
-+          `
-+            INSERT INTO users(name, email)
-+            VALUES ($1, $2) RETURNING id, name, email;`,
-+          [options.name, options.email],
-+        );
++        const client = await this.__pgWritePool.connect();
 +
-+        return row;
-       },
++        try {
++          await client.query("BEGIN");
++
++          const result = await CreateUserCommand.__execute(client, options);
++
++          await client.query("COMMIT");
++
++          return result;
++        } catch (error) {
++          await client.query("ROLLBACK");
++
++          throw error;
++        } finally {
++          client.release();
++        }
++      },
      );
    }
+ }
+diff --git a/packages/app/src/dataAccess/users/deleteUserCommand.ts b/packages/app/src/dataAccess/users/deleteUserCommand.ts
+index 2e56b67..632f13b 100644
+--- a/packages/app/src/dataAccess/users/deleteUserCommand.ts
++++ b/packages/app/src/dataAccess/users/deleteUserCommand.ts
+@@ -17,70 +17,63 @@
+ import { TracingService } from "@byndyusoft/nest-opentracing";
+ import {
+   ConflictException,
++  Inject,
+   Injectable,
+   InternalServerErrorException,
+ } from "@nestjs/common";
+-import _ from "lodash";
+-import { keys } from "ts-transformer-keys";
+-import { Connection, EntityManager } from "typeorm";
++import { Pool, PoolClient } from "pg";
+ 
++import { PgWritePoolToken } from "~/src/infrastructure";
+ import {
+   UserEntityToUserDtoMapper,
+   UserEntityToUserOutboxDtoMapper,
+ } from "~/src/mappers";
+ import { ParamsWithUserIdDto, QueryWithUserVersionDto, UserDto } from "ᐸDtosᐳ";
+-import { UserEntity, UserOutboxEntity } from "ᐸEntitiesᐳ";
++import { UserEntity } from "ᐸEntitiesᐳ";
+ 
+ @Injectable()
+ export class DeleteUserCommand {
+   public constructor(
+-    private readonly __connection: Connection,
++    @Inject(PgWritePoolToken) private readonly __pgWritePool: Pool,
+     private readonly __tracingService: TracingService,
+   ) {}
+ 
+   private static async __execute(
+-    entityManager: EntityManager,
++    client: PoolClient,
+     options: ParamsWithUserIdDto & QueryWithUserVersionDto,
+   ): Promise<UserDto> {
+-    const userRepository = entityManager.getRepository(UserEntity);
+-
+-    const userOutboxRepository = entityManager.getRepository(UserOutboxEntity);
+-
+     const now = new Date();
+ 
+-    const updateResult = await userRepository
+-      .createQueryBuilder()
+-      .update()
+-      .set({ deletedAt: now })
+-      .whereEntity({ userId: options.userId } as UserEntity)
+-      .where({
+-        userId: options.userId,
+-        userVersion: options.userVersion,
+-      })
+-      .returning(keys<UserEntity>())
+-      .execute();
++    const { rows } = await client.query<UserEntity>(
++      `
++        UPDATE users
++        SET deleted_at = $1,
++            version    = version + 1
++        WHERE id = $2
++          AND version = $3
++        RETURNING id AS "userId", name AS "name", email AS "email", version AS "userVersion", deleted_at AS "deletedAt";`,
++      [now, options.userId, options.userVersion],
++    );
+ 
+-    if (updateResult.affected === 0) {
++    if (rows.length === 0) {
+       throw new ConflictException(
+         "version conflict when deleting user",
+         "BYS_409",
+       );
+     }
+ 
+-    if (!_.isNil(updateResult.affected) && updateResult.affected > 1) {
++    if (rows.length > 1) {
+       throw new InternalServerErrorException("deleted more than 1 user");
+     }
+ 
+-    const updatedEntities = updateResult.generatedMaps as UserEntity[];
+-
+-    await userOutboxRepository.insert(
+-      UserEntityToUserOutboxDtoMapper.map(...updatedEntities).map((x) => ({
+-        entity: x,
+-        timestamp: now,
+-      })),
++    await client.query(
++      `
++        INSERT INTO users_outbox(entity, timestamp)
++        VALUES ($1, $2);`,
++      [UserEntityToUserOutboxDtoMapper.map(...rows)[0], now],
+     );
+ 
+-    return UserEntityToUserDtoMapper.map(...updatedEntities)[0];
++    return UserEntityToUserDtoMapper.map(...rows)[0];
+   }
+ 
+   public execute(
+@@ -88,10 +81,25 @@ export class DeleteUserCommand {
+   ): Promise<UserDto> {
+     return this.__tracingService.traceAsyncFunction(
+       nameof(DeleteUserCommand),
+-      () =>
+-        this.__connection.transaction((entityManager) =>
+-          DeleteUserCommand.__execute(entityManager, options),
+-        ),
++      async () => {
++        const client = await this.__pgWritePool.connect();
++
++        try {
++          await client.query("BEGIN");
++
++          const result = await DeleteUserCommand.__execute(client, options);
++
++          await client.query("COMMIT");
++
++          return result;
++        } catch (error) {
++          await client.query("ROLLBACK");
++
++          throw error;
++        } finally {
++          client.release();
++        }
++      },
+     );
+   }
+ }
 diff --git a/packages/app/src/dataAccess/users/getUserByIdQuery.ts b/packages/app/src/dataAccess/users/getUserByIdQuery.ts
-index 6cdb8d2..e597fe7 100644
+index 95b7bd1..6aad18d 100644
 --- a/packages/app/src/dataAccess/users/getUserByIdQuery.ts
 +++ b/packages/app/src/dataAccess/users/getUserByIdQuery.ts
-@@ -15,23 +15,32 @@
+@@ -15,10 +15,10 @@
   */
  
  import { TracingService } from "@byndyusoft/nest-opentracing";
 -import { Injectable } from "@nestjs/common";
+-import { InjectRepository } from "@nestjs/typeorm";
+-import { Repository } from "typeorm";
 +import { Inject, Injectable } from "@nestjs/common";
 +import { Pool } from "pg";
  
 +import { PgReadPoolToken } from "~/src/infrastructure";
+ import { UserEntityToUserDtoMapper } from "~/src/mappers";
  import { ParamsWithUserIdDto, UserDto } from "ᐸDtosᐳ";
- 
+ import { UserEntity } from "ᐸEntitiesᐳ";
+@@ -26,8 +26,7 @@ import { UserEntity } from "ᐸEntitiesᐳ";
  @Injectable()
  export class GetUserByIdQuery {
--  public constructor(private readonly __tracingService: TracingService) {}
-+  public constructor(
+   public constructor(
+-    @InjectRepository(UserEntity)
+-    private readonly __userRepository: Repository<UserEntity>,
 +    @Inject(PgReadPoolToken) private readonly __pgReadPool: Pool,
-+    private readonly __tracingService: TracingService,
-+  ) {}
+     private readonly __tracingService: TracingService,
+   ) {}
  
-   public ask(options: ParamsWithUserIdDto): Promise<UserDto | null> {
+@@ -35,9 +34,21 @@ export class GetUserByIdQuery {
      return this.__tracingService.traceAsyncFunction(
        nameof(GetUserByIdQuery),
--      () => {
--        return Promise.resolve({
--          id: options.id,
--          name: `user${options.id}`,
--          email: `user${options.id}@example.com`,
--        });
-+      async () => {
-+        const { rows } = await this.__pgReadPool.query<UserDto>(
+       async () => {
+-        const user = await this.__userRepository.findOne(options.userId);
++        const { rows } = await this.__pgReadPool.query<UserEntity>(
 +          `
-+            SELECT id, name, email
++            SELECT id      AS "userId",
++                   name    AS "name",
++                   email   AS "email",
++                   version AS "userVersion"
 +            FROM users
-+            WHERE id = $1;`,
-+          [options.id],
++            WHERE id = $1
++              AND deleted_at IS NULL;`,
++          [options.userId],
 +        );
-+
-+        return rows.length === 0 ? null : rows[0];
+ 
+-        return user ? UserEntityToUserDtoMapper.map(user)[0] : null;
++        return rows.length > 0
++          ? UserEntityToUserDtoMapper.map(...rows)[0]
++          : null;
        },
      );
    }
 diff --git a/packages/app/src/dataAccess/users/listUsersQuery.ts b/packages/app/src/dataAccess/users/listUsersQuery.ts
-index 82933ad..ad2fd4e 100644
+index 63088a8..6d35ff8 100644
 --- a/packages/app/src/dataAccess/users/listUsersQuery.ts
 +++ b/packages/app/src/dataAccess/users/listUsersQuery.ts
-@@ -15,29 +15,48 @@
+@@ -15,11 +15,10 @@
   */
  
  import { TracingService } from "@byndyusoft/nest-opentracing";
 -import { Injectable } from "@nestjs/common";
+-import { InjectRepository } from "@nestjs/typeorm";
+-import _ from "lodash";
+-import { In, Repository } from "typeorm";
 +import { Inject, Injectable } from "@nestjs/common";
 +import { Pool } from "pg";
  
 +import { PgReadPoolToken } from "~/src/infrastructure";
+ import { UserEntityToUserDtoMapper } from "~/src/mappers";
  import { ListUsersQueryDto, UserDto } from "ᐸDtosᐳ";
- 
+ import { UserEntity } from "ᐸEntitiesᐳ";
+@@ -27,8 +26,7 @@ import { UserEntity } from "ᐸEntitiesᐳ";
  @Injectable()
  export class ListUsersQuery {
--  public constructor(private readonly __tracingService: TracingService) {}
-+  public constructor(
+   public constructor(
+-    @InjectRepository(UserEntity)
+-    private readonly __userRepository: Repository<UserEntity>,
 +    @Inject(PgReadPoolToken) private readonly __pgReadPool: Pool,
-+    private readonly __tracingService: TracingService,
-+  ) {}
+     private readonly __tracingService: TracingService,
+   ) {}
  
-   public ask(options: ListUsersQueryDto): Promise<UserDto[]> {
+@@ -36,23 +34,35 @@ export class ListUsersQuery {
      return this.__tracingService.traceAsyncFunction(
        nameof(ListUsersQuery),
--      () => {
--        return Promise.resolve(
--          Array.from({ length: options.pageSize }).map((_value, index) => {
--            const id = BigInt(index + 1) + BigInt(options.pageToken);
--
--            return {
--              id: String(id),
--              name: `user${id}`,
--              email: `user${id}@example.com`,
--            };
--          }),
-+      async () => {
-+        const { rows } = await this.__pgReadPool.query<UserDto>(
+       async () => {
+-        const users = await this.__userRepository.find({
+-          where: _.omitBy(
+-            {
+-              userId: options.userIds ? In(options.userIds) : undefined,
+-              name: options.names ? In(options.names) : undefined,
+-              email: options.emails ? In(options.emails) : undefined,
+-            },
+-            (value) => value === undefined,
+-          ),
+-          order: {
+-            userId: "DESC",
+-          },
+-          skip: options.pageToken,
+-          take: options.pageSize,
+-        });
++        const { rows } = await this.__pgReadPool.query<UserEntity>(
 +          `
-+            SELECT id, name, email
++            SELECT id      AS "userId",
++                   name    AS "name",
++                   email   AS "email",
++                   version AS "userVersion"
 +            FROM users
 +            WHERE CASE
 +                    WHEN array_length($1::BIGINT[], 1) > 0 THEN id = ANY ($1)
@@ -379,72 +658,158 @@ index 82933ad..ad2fd4e 100644
 +              AND CASE
 +                    WHEN array_length($3::TEXT[], 1) > 0 THEN email = ANY ($3)
 +                    ELSE TRUE END
++              AND deleted_at IS NULL
 +            ORDER BY id DESC
 +            LIMIT $4 OFFSET $5;`,
 +          [
-+            options.ids,
++            options.userIds,
 +            options.names,
 +            options.emails,
 +            options.pageSize,
 +            options.pageToken,
 +          ],
-         );
-+
-+        return rows;
++        );
+ 
+-        return UserEntityToUserDtoMapper.map(...users);
++        return UserEntityToUserDtoMapper.map(...rows);
        },
      );
    }
 diff --git a/packages/app/src/dataAccess/users/updateUserCommand.ts b/packages/app/src/dataAccess/users/updateUserCommand.ts
-index 20f7352..73452ad 100644
+index ed65e28..8455202 100644
 --- a/packages/app/src/dataAccess/users/updateUserCommand.ts
 +++ b/packages/app/src/dataAccess/users/updateUserCommand.ts
-@@ -15,25 +15,36 @@
-  */
- 
+@@ -17,13 +17,13 @@
  import { TracingService } from "@byndyusoft/nest-opentracing";
--import { Injectable } from "@nestjs/common";
-+import { Inject, Injectable } from "@nestjs/common";
-+import { Pool } from "pg";
+ import {
+   ConflictException,
++  Inject,
+   Injectable,
+   InternalServerErrorException,
+ } from "@nestjs/common";
+-import _ from "lodash";
+-import { keys } from "ts-transformer-keys";
+-import { Connection, EntityManager } from "typeorm";
++import { Pool, PoolClient } from "pg";
  
 +import { PgWritePoolToken } from "~/src/infrastructure";
- import { ParamsWithUserIdDto, UpdateUserDto, UserDto } from "ᐸDtosᐳ";
+ import {
+   UserEntityToUserDtoMapper,
+   UserEntityToUserOutboxDtoMapper,
+@@ -34,58 +34,53 @@ import {
+   UpdateUserDto,
+   UserDto,
+ } from "ᐸDtosᐳ";
+-import { UserEntity, UserOutboxEntity } from "ᐸEntitiesᐳ";
++import { UserEntity } from "ᐸEntitiesᐳ";
  
  @Injectable()
  export class UpdateUserCommand {
--  public constructor(private readonly __tracingService: TracingService) {}
-+  public constructor(
+   public constructor(
+-    private readonly __connection: Connection,
 +    @Inject(PgWritePoolToken) private readonly __pgWritePool: Pool,
-+    private readonly __tracingService: TracingService,
-+  ) {}
+     private readonly __tracingService: TracingService,
+   ) {}
+ 
+   private static async __execute(
+-    entityManager: EntityManager,
++    client: PoolClient,
+     options: ParamsWithUserIdDto & QueryWithUserVersionDto & UpdateUserDto,
+   ): Promise<UserDto> {
+-    const userRepository = entityManager.getRepository(UserEntity);
+-
+-    const userOutboxRepository = entityManager.getRepository(UserOutboxEntity);
+-
+-    const updateResult = await userRepository
+-      .createQueryBuilder()
+-      .update()
+-      .set(_.pick(options, keys<UpdateUserDto>()))
+-      .whereEntity({ userId: options.userId } as UserEntity)
+-      .where({
+-        userId: options.userId,
+-        userVersion: options.userVersion,
+-      })
+-      .returning(keys<UserEntity>())
+-      .execute();
++    const { rows } = await client.query<UserEntity>(
++      `
++        UPDATE users
++        SET name    = COALESCE($1, name),
++            email   = COALESCE($2, email),
++            version = version + 1
++        WHERE id = $3
++          AND version = $4
++        RETURNING id AS "userId", name AS "name", email AS "email", version AS "userVersion";
++      `,
++      [options.name, options.email, options.userId, options.userVersion],
++    );
+ 
+-    if (updateResult.affected === 0) {
++    if (rows.length === 0) {
+       throw new ConflictException(
+         "version conflict when updating user",
+         "BYS_409",
+       );
+     }
+ 
+-    if (!_.isNil(updateResult.affected) && updateResult.affected > 1) {
++    if (rows.length > 1) {
+       throw new InternalServerErrorException("updated more than 1 user");
+     }
+ 
+-    const updatedEntities = updateResult.generatedMaps as UserEntity[];
+-
+     const now = new Date();
+ 
+-    await userOutboxRepository.insert(
+-      UserEntityToUserOutboxDtoMapper.map(...updatedEntities).map((x) => ({
+-        entity: x,
+-        timestamp: now,
+-      })),
++    await client.query(
++      `
++        INSERT INTO users_outbox(entity, timestamp)
++        VALUES ($1, $2);`,
++      [UserEntityToUserOutboxDtoMapper.map(...rows)[0], now],
+     );
+ 
+-    return UserEntityToUserDtoMapper.map(...updatedEntities)[0];
++    return UserEntityToUserDtoMapper.map(...rows)[0];
+   }
  
    public execute(
-     options: ParamsWithUserIdDto & UpdateUserDto,
-   ): Promise<UserDto | null> {
+@@ -93,10 +88,25 @@ export class UpdateUserCommand {
+   ): Promise<UserDto> {
      return this.__tracingService.traceAsyncFunction(
        nameof(UpdateUserCommand),
--      () => {
--        return Promise.resolve({
--          id: options.id,
--          name: options.name ?? `user${options.id}`,
--          email: options.email ?? `user${options.id}@example.com`,
--        });
+-      () =>
+-        this.__connection.transaction((entityManager) =>
+-          UpdateUserCommand.__execute(entityManager, options),
+-        ),
 +      async () => {
-+        const { rows } = await this.__pgWritePool.query<UserDto>(
-+          `
-+            UPDATE users
-+            SET name  = COALESCE($1, name),
-+                email = COALESCE($2, email)
-+            WHERE id = $3
-+            RETURNING id, name, email;`,
-+          [options.name, options.email, options.id],
-+        );
++        const client = await this.__pgWritePool.connect();
 +
-+        return rows.length === 0 ? null : rows[0];
-       },
++        try {
++          await client.query("BEGIN");
++
++          const result = await UpdateUserCommand.__execute(client, options);
++
++          await client.query("COMMIT");
++
++          return result;
++        } catch (error) {
++          await client.query("ROLLBACK");
++
++          throw error;
++        } finally {
++          client.release();
++        }
++      },
      );
    }
+ }
 -- 
-2.32.0
+2.34.1
 ```
 
 </details>
