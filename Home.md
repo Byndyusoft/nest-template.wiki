@@ -1,3 +1,4 @@
 ## Patches
 
 - [[PostgreSQL]]
+- [[add-typeOrm]]
