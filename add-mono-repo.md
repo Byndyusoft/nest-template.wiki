@@ -1,7 +1,8 @@
 Для добавления нового пакета "Any Package" нужно:
 1. Создать папку c именем нового пакета в `.\packages\`
-2. В каталога нового пакета `cd .\packages\anyPackage ` создать 
-`package.json` со следующим содержанием 
+2. В каталога нового пакета `cd .\packages\anyPackage `
+ создать `package.json` со следующим содержанием 
+<details>
 
 ```
 {
@@ -43,7 +44,11 @@
   }
 }
 ```
+</details>
+
 Cоздать `tsconfig.json`  
+<details>
+
 ```
 {
   "extends": "@byndyusoft/tsconfig/tsconfig.node16.json",
@@ -57,7 +62,10 @@ Cоздать `tsconfig.json`
   "include": ["src", "test"]
 }
 ```
+</details>
+
 Cоздать `tsconfig.build.json`   
+<details>
 
 ```
 {
@@ -65,6 +73,6 @@ Cоздать `tsconfig.build.json`
   "include": ["src"]
 }
 ```
-
+</details>
 3. Выполнить `yarn install` 
 4. Для добавления пакета в зависимости выполнить `yarn workspace 'ᐸAppᐳ' add 'ᐸAny Packageᐳ'  `
