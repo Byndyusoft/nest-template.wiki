@@ -74,5 +74,6 @@ Cоздать `tsconfig.build.json`
 }
 ```
 </details>
-3. Выполнить `yarn install` 
-4. Для добавления пакета в зависимости выполнить `yarn workspace 'ᐸAppᐳ' add 'ᐸAny Packageᐳ'  `
+
+3. Выполнить `yarn install`
+4. Для добавления пакета в зависимости выполнить  `yarn workspace 'ᐸAppᐳ` add `ᐸAny Packageᐳ`
