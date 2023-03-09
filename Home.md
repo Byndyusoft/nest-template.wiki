@@ -2,6 +2,8 @@
 - [[PostgreSQL]]
 
 ## Extension
-- [[add-typeOrm]]
- 
 - [[add-mono-repo]]
+
+- [[add-typeOrm]] 
+
+- [[add-migrator-for-typeOrm]]
