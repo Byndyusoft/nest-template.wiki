@@ -87,3 +87,9 @@ export class CreateTableUsers1634984193541 implements MigrationInterface {
 }
 
 ```
+
+В корневой `package.json` добавить
+```
+"start:migrator": "yarn packages/migrator run start",
+"start:migrator:prod": "yarn packages/migrator run start:prod",
+```
