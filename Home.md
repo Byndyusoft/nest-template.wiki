@@ -4,6 +4,6 @@
 ## Extension
 - [[add-mono-repo]]
 
-- [[add-typeOrm]] 
+- [[Add TypeOrm]] 
 
 - [[add-migrator-for-typeOrm]]
