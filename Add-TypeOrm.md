@@ -2,7 +2,7 @@
 
 # to add typeOrm you need to run
 
-* npm install --save @nestjs/typeorm typeorm
+* yarn install --save @nestjs/typeorm typeorm
 
 * remove mock file `packages/app/src/users/dataAccess/dataSource.ts`
 
