@@ -6,4 +6,4 @@
 
 - [[Add TypeOrm]] 
 
-- [[add-migrator-for-typeOrm]]
+- [[Add migrator for typeOrm]]
