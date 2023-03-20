@@ -1,6 +1,6 @@
 Для добавления нового пакета "Any Package" нужно:
 1. Создать папку c именем нового пакета в `.\packages\`
-2. В каталога нового пакета `cd .\packages\anyPackage `
+2. В каталоге нового пакета `cd .\packages\anyPackage `
  создать `package.json` со следующим содержанием 
 <details>
 
